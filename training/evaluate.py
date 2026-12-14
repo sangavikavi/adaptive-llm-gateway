@@ -242,12 +242,17 @@ def evaluate_hf_model(
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=quant_cfg,
-        torch_dtype=torch.float16,
+        dtype=torch.float16,
         device_map="auto",
         trust_remote_code=True,
     )
     if adapter_path:
-        model = PeftModel.from_pretrained(model, adapter_path)
+        adapter_dir = Path(adapter_path)
+        if not (adapter_dir / "adapter_config.json").exists():
+            raise FileNotFoundError(
+                f"LoRA adapter not found at '{adapter_dir}'. Verify train_qlora.py succeeded first."
+            )
+        model = PeftModel.from_pretrained(model, str(adapter_dir))
     model.eval()
 
     rows = load_jsonl(test_path, max_samples=max_samples)

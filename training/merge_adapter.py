@@ -26,7 +26,7 @@ def merge_adapter(
     tokenizer = AutoTokenizer.from_pretrained(base_model, trust_remote_code=True)
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
-        torch_dtype=torch.float16,
+        dtype=torch.float16,
         device_map="auto",
         trust_remote_code=True,
     )
@@ -35,7 +35,7 @@ def merge_adapter(
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    merged.save_pretrained(str(out_path), safe_serialization=True)
+    merged.save_pretrained(str(out_path))
     tokenizer.save_pretrained(str(out_path))
 
     if push_to_hub_repo:

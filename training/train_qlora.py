@@ -80,6 +80,7 @@ def train_qlora(
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=bnb_config,
+        dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
@@ -115,9 +116,9 @@ def train_qlora(
     train_ds = Dataset.from_list(_load_jsonl_messages(train_path))
     val_ds = Dataset.from_list(_load_jsonl_messages(val_path))
 
-    # Build version-compatible SFTConfig kwargs across TRL 0.11 .. 0.18+
+    # Build version-compatible SFTConfig kwargs across Transformers v4/v5 and TRL 0.11..1.x
     sft_fields = {f.name for f in dataclasses.fields(SFTConfig)}
-    sft_kwargs: dict[str, Any] = {
+    raw_kwargs: dict[str, Any] = {
         "output_dir": output_dir,
         "num_train_epochs": epochs,
         "per_device_train_batch_size": batch_size,
@@ -125,7 +126,7 @@ def train_qlora(
         "gradient_accumulation_steps": grad_accum,
         "learning_rate": learning_rate,
         "lr_scheduler_type": "cosine",
-        "warmup_ratio": 0.05,
+        "warmup_steps": 10,
         "optim": "paged_adamw_8bit",
         "fp16": not use_bf16,
         "bf16": use_bf16,
@@ -137,18 +138,19 @@ def train_qlora(
         "seed": 42,
     }
     if "eval_strategy" in sft_fields:
-        sft_kwargs["eval_strategy"] = "epoch"
+        raw_kwargs["eval_strategy"] = "epoch"
     elif "evaluation_strategy" in sft_fields:
-        sft_kwargs["evaluation_strategy"] = "epoch"
+        raw_kwargs["evaluation_strategy"] = "epoch"
 
     if "max_length" in sft_fields:
-        sft_kwargs["max_length"] = max_seq_length
+        raw_kwargs["max_length"] = max_seq_length
     elif "max_seq_length" in sft_fields:
-        sft_kwargs["max_seq_length"] = max_seq_length
+        raw_kwargs["max_seq_length"] = max_seq_length
 
     if "packing" in sft_fields:
-        sft_kwargs["packing"] = False
+        raw_kwargs["packing"] = False
 
+    sft_kwargs = {k: v for k, v in raw_kwargs.items() if k in sft_fields}
     sft_config = SFTConfig(**sft_kwargs)
 
     trainer_kwargs: dict[str, Any] = {
@@ -177,7 +179,7 @@ def train_qlora(
 
     out_path = Path(output_dir)
     out_path.mkdir(parents=True, exist_ok=True)
-    trainer.save_model(str(out_path))
+    trainer.model.save_pretrained(str(out_path))
     tokenizer.save_pretrained(str(out_path))
 
     if push_to_hub_repo:
