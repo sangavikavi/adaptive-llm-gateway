@@ -80,7 +80,6 @@ def train_qlora(
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=bnb_config,
-        dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
@@ -104,17 +103,34 @@ def train_qlora(
         ],
     )
     model = get_peft_model(model, lora_config)
+    # Keep trainable LoRA weights in fp32 so GradScaler never crashes on T4 fp16
+    for param in model.parameters():
+        if param.requires_grad:
+            param.data = param.data.to(torch.float32)
 
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total_params = sum(p.numel() for p in model.parameters())
     trainable_pct = round(trainable_params / max(1, total_params) * 100.0, 3)
     print(
         f"Trainable params: {trainable_params:,} / {total_params:,} ({trainable_pct}%) "
-        f"| dtype={compute_dtype}"
+        f"| compute_dtype={compute_dtype}",
+        flush=True,
     )
 
-    train_ds = Dataset.from_list(_load_jsonl_messages(train_path))
-    val_ds = Dataset.from_list(_load_jsonl_messages(val_path))
+    def _format_records(path: str) -> Dataset:
+        rows = _load_jsonl_messages(path)
+        formatted = [
+            {
+                "text": tokenizer.apply_chat_template(
+                    r["messages"], tokenize=False, add_generation_prompt=False
+                )
+            }
+            for r in rows
+        ]
+        return Dataset.from_list(formatted)
+
+    train_ds = _format_records(train_path)
+    val_ds = _format_records(val_path)
 
     # Build version-compatible SFTConfig kwargs across Transformers v4/v5 and TRL 0.11..1.x
     sft_fields = {f.name for f in dataclasses.fields(SFTConfig)}
@@ -149,6 +165,8 @@ def train_qlora(
 
     if "packing" in sft_fields:
         raw_kwargs["packing"] = False
+    if "dataset_text_field" in sft_fields:
+        raw_kwargs["dataset_text_field"] = "text"
 
     sft_kwargs = {k: v for k, v in raw_kwargs.items() if k in sft_fields}
     sft_config = SFTConfig(**sft_kwargs)
