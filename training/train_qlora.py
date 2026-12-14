@@ -150,7 +150,7 @@ def train_qlora(
         "optim": "paged_adamw_8bit",
         "fp16": not use_bf16,
         "bf16": use_bf16,
-        "logging_steps": 10,
+        "logging_steps": 5,
         "save_strategy": "epoch",
         "gradient_checkpointing": True,
         "gradient_checkpointing_kwargs": {"use_reentrant": False},
