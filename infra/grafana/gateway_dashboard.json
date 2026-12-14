@@ -1,0 +1,70 @@
+{
+  "title": "Adaptive LLM Serving & Routing Gateway",
+  "uid": "adaptive-llm-gateway",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "TTFT Latency (p50 & p95, ms)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(gateway_ttft_seconds_bucket[5m])) by (le, tier)) * 1000",
+          "legendFormat": "p50 {{tier}}"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(gateway_ttft_seconds_bucket[5m])) by (le, tier)) * 1000",
+          "legendFormat": "p95 {{tier}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Request Rate by Tier (QPS)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum(rate(gateway_requests_total[1m])) by (tier)",
+          "legendFormat": "{{tier}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Estimated Cost Saved (USD)",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 8 },
+      "targets": [{ "expr": "gateway_cost_saved_usd_total", "legendFormat": "Saved USD" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Shadow Eval Rolling Win Rate",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 8 },
+      "targets": [{ "expr": "gateway_shadow_win_rate * 100", "legendFormat": "Win Rate %" }]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Circuit Breaker State (0=Closed, 1=Half-Open, 2=Open)",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 8 },
+      "targets": [{ "expr": "gateway_circuit_breaker_state", "legendFormat": "State" }]
+    },
+    {
+      "id": 6,
+      "type": "piechart",
+      "title": "Cache Outcome Breakdown (Exact vs Semantic vs Miss)",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(gateway_cache_lookups_total) by (cache_tier)",
+          "legendFormat": "{{cache_tier}}"
+        }
+      ]
+    }
+  ]
+}
