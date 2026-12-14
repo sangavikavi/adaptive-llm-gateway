@@ -1,0 +1,14 @@
+{
+  "judge_model": "gemini-3.5-flash-lite",
+  "num_cases": 24,
+  "swap_checked_cases": 12,
+  "cohens_kappa": 1.0,
+  "cohens_kappa_swapped": 1.0,
+  "position_consistency_pct": 100.0,
+  "accuracy_pct": 100.0,
+  "precision_pct": 100.0,
+  "recall_pct": 100.0,
+  "f1_pct": 100.0,
+  "disagreements": [],
+  "position_flips": []
+}
