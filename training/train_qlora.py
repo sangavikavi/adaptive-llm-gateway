@@ -62,7 +62,8 @@ def train_qlora(
             "or Kaggle (T4x2) using notebooks/phase3_qlora_vllm_colab.ipynb."
         )
 
-    use_bf16 = torch.cuda.is_bf16_supported()
+    major_cc, _ = torch.cuda.get_device_capability(0)
+    use_bf16 = major_cc >= 8  # Native bf16 GEMM requires Ampere SM 8.0+ (false on T4 SM 7.5)
     compute_dtype = torch.bfloat16 if use_bf16 else torch.float16
 
     tokenizer = AutoTokenizer.from_pretrained(base_model, trust_remote_code=True)
@@ -80,6 +81,7 @@ def train_qlora(
     model = AutoModelForCausalLM.from_pretrained(
         base_model,
         quantization_config=bnb_config,
+        dtype=compute_dtype,
         device_map="auto",
         trust_remote_code=True,
     )
@@ -103,10 +105,12 @@ def train_qlora(
         ],
     )
     model = get_peft_model(model, lora_config)
-    # Keep trainable LoRA weights in fp32 so GradScaler never crashes on T4 fp16
+    # Keep trainable LoRA weights in fp32 for GradScaler; eliminate any stray bf16 on T4 (SM < 8.0)
     for param in model.parameters():
         if param.requires_grad:
             param.data = param.data.to(torch.float32)
+        elif not use_bf16 and param.dtype == torch.bfloat16:
+            param.data = param.data.to(torch.float16)
 
     trainable_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     total_params = sum(p.numel() for p in model.parameters())
